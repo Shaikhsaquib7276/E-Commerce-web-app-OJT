@@ -1,0 +1,17 @@
+{
+  "name": "shopnest",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test.js",
+    "db": "node local.js",
+    "seed": "node server.js seed"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mongodb": "^6.22.0"
+  }
+}

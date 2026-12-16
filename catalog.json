@@ -1,0 +1,502 @@
+[
+  {
+    "_id": 0,
+    "name": "Ava Handbag",
+    "price": 199900,
+    "category": 1,
+    "stock": 12,
+    "variant": "7 L · Tan",
+    "description": "A compact structured bag for your phone, keys and daily essentials.",
+    "image": "/bags/0.webp"
+  },
+  {
+    "_id": 1,
+    "name": "Noir Handbag",
+    "price": 229900,
+    "category": 1,
+    "stock": 19,
+    "variant": "8 L · Black",
+    "description": "A compact structured bag for your phone, keys and daily essentials.",
+    "image": "/bags/1.webp"
+  },
+  {
+    "_id": 2,
+    "name": "Rosé Handbag",
+    "price": 209900,
+    "category": 1,
+    "stock": 26,
+    "variant": "9 L · Blush",
+    "description": "A compact structured bag for your phone, keys and daily essentials.",
+    "image": "/bags/2.webp"
+  },
+  {
+    "_id": 3,
+    "name": "Pearl Handbag",
+    "price": 219900,
+    "category": 1,
+    "stock": 14,
+    "variant": "10 L · Cream",
+    "description": "A compact structured bag for your phone, keys and daily essentials.",
+    "image": "/bags/3.webp"
+  },
+  {
+    "_id": 4,
+    "name": "Merlot Handbag",
+    "price": 239900,
+    "category": 1,
+    "stock": 21,
+    "variant": "11 L · Burgundy",
+    "description": "A compact structured bag for your phone, keys and daily essentials.",
+    "image": "/bags/4.webp"
+  },
+  {
+    "_id": 5,
+    "name": "Willow Shopping Tote",
+    "price": 34900,
+    "category": 2,
+    "stock": 28,
+    "variant": "14 L · Olive",
+    "description": "Wide opening and long handles for market trips, books and groceries.",
+    "image": "/bags/5.webp"
+  },
+  {
+    "_id": 6,
+    "name": "Dune Shopping Tote",
+    "price": 64900,
+    "category": 2,
+    "stock": 16,
+    "variant": "16 L · Natural",
+    "description": "Wide opening and long handles for market trips, books and groceries.",
+    "image": "/bags/6.webp"
+  },
+  {
+    "_id": 7,
+    "name": "Riviera Shopping Tote",
+    "price": 44900,
+    "category": 2,
+    "stock": 23,
+    "variant": "18 L · Striped",
+    "description": "Wide opening and long handles for market trips, books and groceries.",
+    "image": "/bags/7.webp"
+  },
+  {
+    "_id": 8,
+    "name": "Ember Shopping Tote",
+    "price": 54900,
+    "category": 2,
+    "stock": 30,
+    "variant": "20 L · Orange",
+    "description": "Wide opening and long handles for market trips, books and groceries.",
+    "image": "/bags/8.webp"
+  },
+  {
+    "_id": 9,
+    "name": "Onyx Shopping Tote",
+    "price": 74900,
+    "category": 2,
+    "stock": 18,
+    "variant": "22 L · Black",
+    "description": "Wide opening and long handles for market trips, books and groceries.",
+    "image": "/bags/9.webp"
+  },
+  {
+    "_id": 10,
+    "name": "Orbit Trolley",
+    "price": 299900,
+    "category": 3,
+    "stock": 25,
+    "variant": "45 L · Silver",
+    "description": "A rolling hard shell suitcase with a retractable handle and divided interior.",
+    "image": "/bags/10.webp"
+  },
+  {
+    "_id": 11,
+    "name": "Pacific Trolley",
+    "price": 329900,
+    "category": 3,
+    "stock": 13,
+    "variant": "50 L · Navy",
+    "description": "A rolling hard shell suitcase with a retractable handle and divided interior.",
+    "image": "/bags/11.webp"
+  },
+  {
+    "_id": 12,
+    "name": "Solar Trolley",
+    "price": 309900,
+    "category": 3,
+    "stock": 20,
+    "variant": "55 L · Yellow",
+    "description": "A rolling hard shell suitcase with a retractable handle and divided interior.",
+    "image": "/bags/12.webp"
+  },
+  {
+    "_id": 13,
+    "name": "Breeze Trolley",
+    "price": 319900,
+    "category": 3,
+    "stock": 27,
+    "variant": "60 L · Mint",
+    "description": "A rolling hard shell suitcase with a retractable handle and divided interior.",
+    "image": "/bags/13.webp"
+  },
+  {
+    "_id": 14,
+    "name": "Ruby Trolley",
+    "price": 339900,
+    "category": 3,
+    "stock": 15,
+    "variant": "65 L · Red",
+    "description": "A rolling hard shell suitcase with a retractable handle and divided interior.",
+    "image": "/bags/14.webp"
+  },
+  {
+    "_id": 15,
+    "name": "Metro Backpack",
+    "price": 79900,
+    "category": 4,
+    "stock": 22,
+    "variant": "20 L · Charcoal",
+    "description": "A daily carry with adjustable straps and an easy-access pocket.",
+    "image": "/bags/15.webp"
+  },
+  {
+    "_id": 16,
+    "name": "Bloom Backpack",
+    "price": 109900,
+    "category": 4,
+    "stock": 29,
+    "variant": "22 L · Pink",
+    "description": "A daily carry with adjustable straps and an easy-access pocket.",
+    "image": "/bags/16.webp"
+  },
+  {
+    "_id": 17,
+    "name": "Campus Backpack",
+    "price": 89900,
+    "category": 4,
+    "stock": 17,
+    "variant": "24 L · Navy",
+    "description": "A daily carry with adjustable straps and an easy-access pocket.",
+    "image": "/bags/17.webp"
+  },
+  {
+    "_id": 18,
+    "name": "Grove Backpack",
+    "price": 99900,
+    "category": 4,
+    "stock": 24,
+    "variant": "26 L · Olive",
+    "description": "A daily carry with adjustable straps and an easy-access pocket.",
+    "image": "/bags/18.webp"
+  },
+  {
+    "_id": 19,
+    "name": "Honey Backpack",
+    "price": 119900,
+    "category": 4,
+    "stock": 12,
+    "variant": "28 L · Mustard",
+    "description": "A daily carry with adjustable straps and an easy-access pocket.",
+    "image": "/bags/19.webp"
+  },
+  {
+    "_id": 20,
+    "name": "Atlas Travel Duffel",
+    "price": 129900,
+    "category": 5,
+    "stock": 19,
+    "variant": "32 L · Navy",
+    "description": "A spacious zip-top weekender for clothes, shoes and travel essentials.",
+    "image": "/bags/20.webp"
+  },
+  {
+    "_id": 21,
+    "name": "Kingston Travel Duffel",
+    "price": 159900,
+    "category": 5,
+    "stock": 26,
+    "variant": "35 L · Brown",
+    "description": "A spacious zip-top weekender for clothes, shoes and travel essentials.",
+    "image": "/bags/21.webp"
+  },
+  {
+    "_id": 22,
+    "name": "Forest Travel Duffel",
+    "price": 139900,
+    "category": 5,
+    "stock": 14,
+    "variant": "38 L · Green",
+    "description": "A spacious zip-top weekender for clothes, shoes and travel essentials.",
+    "image": "/bags/22.webp"
+  },
+  {
+    "_id": 23,
+    "name": "Cloud Travel Duffel",
+    "price": 149900,
+    "category": 5,
+    "stock": 21,
+    "variant": "41 L · Grey",
+    "description": "A spacious zip-top weekender for clothes, shoes and travel essentials.",
+    "image": "/bags/23.webp"
+  },
+  {
+    "_id": 24,
+    "name": "Jet Travel Duffel",
+    "price": 169900,
+    "category": 5,
+    "stock": 28,
+    "variant": "44 L · Black",
+    "description": "A spacious zip-top weekender for clothes, shoes and travel essentials.",
+    "image": "/bags/24.webp"
+  },
+  {
+    "_id": 25,
+    "name": "Ridge Hiking Pack",
+    "price": 199900,
+    "category": 6,
+    "stock": 16,
+    "variant": "42 L · Orange",
+    "description": "A trail pack with compression straps and an adjustable harness for long walks.",
+    "image": "/bags/25.webp"
+  },
+  {
+    "_id": 26,
+    "name": "Summit Hiking Pack",
+    "price": 229900,
+    "category": 6,
+    "stock": 23,
+    "variant": "46 L · Green",
+    "description": "A trail pack with compression straps and an adjustable harness for long walks.",
+    "image": "/bags/26.webp"
+  },
+  {
+    "_id": 27,
+    "name": "Glacier Hiking Pack",
+    "price": 209900,
+    "category": 6,
+    "stock": 30,
+    "variant": "50 L · Blue",
+    "description": "A trail pack with compression straps and an adjustable harness for long walks.",
+    "image": "/bags/27.webp"
+  },
+  {
+    "_id": 28,
+    "name": "Peak Hiking Pack",
+    "price": 219900,
+    "category": 6,
+    "stock": 18,
+    "variant": "54 L · Black",
+    "description": "A trail pack with compression straps and an adjustable harness for long walks.",
+    "image": "/bags/28.webp"
+  },
+  {
+    "_id": 29,
+    "name": "Canyon Hiking Pack",
+    "price": 239900,
+    "category": 6,
+    "stock": 25,
+    "variant": "58 L · Red",
+    "description": "A trail pack with compression straps and an adjustable harness for long walks.",
+    "image": "/bags/29.webp"
+  },
+  {
+    "_id": 30,
+    "name": "Luna Sling",
+    "price": 54900,
+    "category": 7,
+    "stock": 13,
+    "variant": "3 L · Black",
+    "description": "A light crossbody with an adjustable strap for hands-free errands.",
+    "image": "/bags/30.webp"
+  },
+  {
+    "_id": 31,
+    "name": "Sand Sling",
+    "price": 84900,
+    "category": 7,
+    "stock": 20,
+    "variant": "4 L · Cream",
+    "description": "A light crossbody with an adjustable strap for hands-free errands.",
+    "image": "/bags/31.webp"
+  },
+  {
+    "_id": 32,
+    "name": "Moss Sling",
+    "price": 64900,
+    "category": 7,
+    "stock": 27,
+    "variant": "5 L · Olive",
+    "description": "A light crossbody with an adjustable strap for hands-free errands.",
+    "image": "/bags/32.webp"
+  },
+  {
+    "_id": 33,
+    "name": "Cedar Sling",
+    "price": 74900,
+    "category": 7,
+    "stock": 15,
+    "variant": "6 L · Tan",
+    "description": "A light crossbody with an adjustable strap for hands-free errands.",
+    "image": "/bags/33.webp"
+  },
+  {
+    "_id": 34,
+    "name": "Lilac Sling",
+    "price": 94900,
+    "category": 7,
+    "stock": 22,
+    "variant": "7 L · Lavender",
+    "description": "A light crossbody with an adjustable strap for hands-free errands.",
+    "image": "/bags/34.webp"
+  },
+  {
+    "_id": 35,
+    "name": "Executive Laptop Bag",
+    "price": 99900,
+    "category": 8,
+    "stock": 29,
+    "variant": "13.0 inch · Black",
+    "description": "A padded work bag with a separate compartment for chargers and documents.",
+    "image": "/bags/35.webp"
+  },
+  {
+    "_id": 36,
+    "name": "Heritage Laptop Bag",
+    "price": 129900,
+    "category": 8,
+    "stock": 17,
+    "variant": "13.5 inch · Brown",
+    "description": "A padded work bag with a separate compartment for chargers and documents.",
+    "image": "/bags/36.webp"
+  },
+  {
+    "_id": 37,
+    "name": "Slate Laptop Bag",
+    "price": 109900,
+    "category": 8,
+    "stock": 24,
+    "variant": "14.0 inch · Grey",
+    "description": "A padded work bag with a separate compartment for chargers and documents.",
+    "image": "/bags/37.webp"
+  },
+  {
+    "_id": 38,
+    "name": "Oxford Laptop Bag",
+    "price": 119900,
+    "category": 8,
+    "stock": 12,
+    "variant": "14.5 inch · Navy",
+    "description": "A padded work bag with a separate compartment for chargers and documents.",
+    "image": "/bags/38.webp"
+  },
+  {
+    "_id": 39,
+    "name": "Camel Laptop Bag",
+    "price": 139900,
+    "category": 8,
+    "stock": 19,
+    "variant": "15.0 inch · Tan",
+    "description": "A padded work bag with a separate compartment for chargers and documents.",
+    "image": "/bags/39.webp"
+  },
+  {
+    "_id": 40,
+    "name": "Core Gym Bag",
+    "price": 69900,
+    "category": 9,
+    "stock": 26,
+    "variant": "19 L · Black",
+    "description": "A zippered kit bag with space for workout clothes and a towel.",
+    "image": "/bags/40.webp"
+  },
+  {
+    "_id": 41,
+    "name": "Flex Gym Bag",
+    "price": 99900,
+    "category": 9,
+    "stock": 14,
+    "variant": "22 L · Pink",
+    "description": "A zippered kit bag with space for workout clothes and a towel.",
+    "image": "/bags/41.webp"
+  },
+  {
+    "_id": 42,
+    "name": "Sprint Gym Bag",
+    "price": 79900,
+    "category": 9,
+    "stock": 21,
+    "variant": "25 L · Blue",
+    "description": "A zippered kit bag with space for workout clothes and a towel.",
+    "image": "/bags/42.webp"
+  },
+  {
+    "_id": 43,
+    "name": "Motion Gym Bag",
+    "price": 89900,
+    "category": 9,
+    "stock": 28,
+    "variant": "28 L · Green",
+    "description": "A zippered kit bag with space for workout clothes and a towel.",
+    "image": "/bags/43.webp"
+  },
+  {
+    "_id": 44,
+    "name": "Pulse Gym Bag",
+    "price": 109900,
+    "category": 9,
+    "stock": 16,
+    "variant": "31 L · Grey",
+    "description": "A zippered kit bag with space for workout clothes and a towel.",
+    "image": "/bags/44.webp"
+  },
+  {
+    "_id": 45,
+    "name": "Splash School Bag",
+    "price": 59900,
+    "category": 10,
+    "stock": 23,
+    "variant": "16 L · Teal",
+    "description": "A school day pack with a front pocket and room for notebooks.",
+    "image": "/bags/45.webp"
+  },
+  {
+    "_id": 46,
+    "name": "Violet School Bag",
+    "price": 89900,
+    "category": 10,
+    "stock": 30,
+    "variant": "18 L · Purple",
+    "description": "A school day pack with a front pocket and room for notebooks.",
+    "image": "/bags/46.webp"
+  },
+  {
+    "_id": 47,
+    "name": "Rocket School Bag",
+    "price": 69900,
+    "category": 10,
+    "stock": 18,
+    "variant": "20 L · Red",
+    "description": "A school day pack with a front pocket and room for notebooks.",
+    "image": "/bags/47.webp"
+  },
+  {
+    "_id": 48,
+    "name": "Sunny School Bag",
+    "price": 79900,
+    "category": 10,
+    "stock": 25,
+    "variant": "22 L · Yellow",
+    "description": "A school day pack with a front pocket and room for notebooks.",
+    "image": "/bags/48.webp"
+  },
+  {
+    "_id": 49,
+    "name": "Sky School Bag",
+    "price": 99900,
+    "category": 10,
+    "stock": 13,
+    "variant": "24 L · Blue",
+    "description": "A school day pack with a front pocket and room for notebooks.",
+    "image": "/bags/49.webp"
+  }
+]
