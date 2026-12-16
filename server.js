@@ -2,12 +2,11 @@ const express = require("express"),
   crypto = require("node:crypto"),
   fs = require("node:fs"),
   path = require("node:path");
-const { DatabaseSync } = require("node:sqlite");
 const hashPassword = require("node:util").promisify(crypto.scrypt);
 if (fs.existsSync(".env")) process.loadEnvFile();
 const {
   PORT = 3000,
-  DATA_DIR = "data",
+  MONGODB_URI = "mongodb://127.0.0.1:27018/shopnest?replicaSet=rs0",
   PUBLIC_URL = "",
   CASHFREE_ID,
   CASHFREE_SECRET,
@@ -21,49 +20,6 @@ const online = !!(
 );
 const app = express();
 app.disable("x-powered-by");
-fs.mkdirSync(DATA_DIR, { recursive: true });
-const db = new DatabaseSync(path.join(DATA_DIR, "store.sqlite"));
-const run = (q, ...a) => db.prepare(q).run(...a),
-  get = (q, ...a) => db.prepare(q).get(...a),
-  all = (q, ...a) => db.prepare(q).all(...a);
-db.exec(`PRAGMA journal_mode=WAL;
-PRAGMA busy_timeout=5000;
-CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,name TEXT,password TEXT,admin INTEGER DEFAULT 0);
-CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER,expiry INTEGER);
-CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY,name TEXT,price INTEGER,category INTEGER,stock INTEGER,variant TEXT,description TEXT,image TEXT);
-CREATE TABLE IF NOT EXISTS cart(uid INTEGER,pid INTEGER,n INTEGER,PRIMARY KEY(uid,pid));
-CREATE TABLE IF NOT EXISTS saved(uid INTEGER,pid INTEGER,PRIMARY KEY(uid,pid));
-CREATE TABLE IF NOT EXISTS orders(id TEXT PRIMARY KEY,uid INTEGER,items TEXT,address TEXT,amount INTEGER,method TEXT,payment TEXT,status TEXT,created INTEGER);
-CREATE INDEX IF NOT EXISTS buyer ON orders(uid);
-CREATE TABLE IF NOT EXISTS attempts(ref TEXT PRIMARY KEY,oid TEXT,session TEXT,expires INTEGER);
-`);
-function tx(f) {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    let v = f();
-    db.exec("COMMIT");
-    return v;
-  } catch (e) {
-    db.exec("ROLLBACK");
-    throw e;
-  }
-}
-if (!get("SELECT id FROM products"))
-  tx(() =>
-    require("./catalog.json").forEach(([n, p, c, s, v, d], i) =>
-      run(
-        "INSERT INTO products VALUES(?,?,?,?,?,?,?,?)",
-        i,
-        n,
-        p * 100,
-        c,
-        s,
-        v,
-        d,
-        "",
-      ),
-    ),
-  );
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { safe: true, status });
 };
@@ -89,24 +45,6 @@ function admin(r) {
   own(r);
   if (!r.user.admin) fail("Admin access required", 403);
 }
-const find = (id) => get("SELECT * FROM orders WHERE id=?", id);
-function orderFor(r) {
-  const o = find(r.params.id);
-  if (!o || o.uid !== own(r)) fail("Order unavailable", 404);
-  return o;
-}
-const products = () =>
-  all("SELECT * FROM products ORDER BY id").map((p) => [
-    p.name,
-    p.price / 100,
-    p.category,
-    p.stock,
-    p.variant,
-    p.description,
-    p.image,
-  ]);
-const cart = (uid) =>
-  all("SELECT products.*,n FROM products JOIN cart ON pid=id WHERE uid=?", uid);
 async function cashfree(endpoint, body) {
   let res = await fetch("https://sandbox.cashfree.com/pg/orders" + endpoint, {
     signal: AbortSignal.timeout(12000),
@@ -127,14 +65,82 @@ async function cashfree(endpoint, body) {
     );
   return res.json();
 }
+
+const { MongoClient } = require("mongodb");
+const client = new MongoClient(MONGODB_URI, {
+  serverSelectionTimeoutMS: 12000,
+});
+const db = client.db(process.env.MONGODB_DB || undefined);
+const users = db.collection("users"),
+  sessions = db.collection("sessions"),
+  products = db.collection("products"),
+  orders = db.collection("orders"),
+  meta = db.collection("meta");
+const tx = (fn) =>
+  client.withSession((session) => session.withTransaction(() => fn(session)));
+async function init() {
+  await client.connect();
+  const hello = await db.admin().command({ hello: 1 });
+  if (!hello.setName && hello.msg !== "isdbgrid")
+    throw Error(
+      "MongoDB transactions require a replica set. Use npm run db or Atlas.",
+    );
+  await users.createIndex({ email: 1 }, { unique: true });
+  await sessions.createIndex({ expiry: 1 }, { expireAfterSeconds: 0 });
+  await orders.createIndex({ uid: 1, created: -1 });
+  await orders.createIndex({ payment: 1, created: 1 });
+  await products.createIndex({ category: 1 });
+  await meta.updateOne(
+    { _id: "products" },
+    { $setOnInsert: { next: 50 } },
+    { upsert: true },
+  );
+  await products.bulkWrite(
+    require("./catalog.json").map((p) => ({
+      updateOne: {
+        filter: { _id: p._id },
+        update: { $setOnInsert: p },
+        upsert: true,
+      },
+    })),
+  );
+}
+async function orderFor(r) {
+  const o = await orders.findOne({ _id: r.params.id, uid: own(r) });
+  if (!o) fail("Order unavailable", 404);
+  return { ...o, id: o._id };
+}
+async function release(o) {
+  await tx(async (session) => {
+    if (
+      !(
+        await orders.updateOne(
+          { _id: o._id, payment: "Pending", started: !!o.started },
+          { $set: { status: "Cancelled", payment: "Expired" } },
+          { session },
+        )
+      ).modifiedCount
+    )
+      return;
+    for (const [id, n] of o.items)
+      await products.updateOne(
+        { _id: id },
+        { $inc: { stock: n } },
+        { session },
+      );
+  });
+}
 async function reconcile(ref) {
-  let a = get("SELECT * FROM attempts WHERE ref=?", ref);
-  if (!a) return;
-  let o = find(a.oid);
-  if (o.payment !== "Pending") return;
+  if (typeof ref !== "string" || !online) return;
+  const o = await orders.findOne({
+    _id: ref,
+    payment: "Pending",
+    started: true,
+  });
+  if (!o) return;
   const cf = await cashfree("/" + ref);
   if (!cf) {
-    if (Date.now() - o.created > 40 * 60000) release(o);
+    if (Date.now() - o.created > 40 * 60000) await release(o);
     return;
   }
   if (
@@ -144,40 +150,25 @@ async function reconcile(ref) {
   )
     fail("Payment mismatch", 409);
   if (cf.order_status === "PAID")
-    run(
-      "UPDATE orders SET payment='Paid',status='Confirmed' WHERE id=? AND payment='Pending'",
-      o.id,
+    await orders.updateOne(
+      { _id: ref, payment: "Pending" },
+      { $set: { payment: "Paid", status: "Confirmed" } },
     );
-  else if (["EXPIRED", "TERMINATED"].includes(cf.order_status)) release(o);
-}
-function release(o) {
-  tx(() => {
-    if (
-      run(
-        "UPDATE orders SET status='Cancelled',payment='Expired' WHERE id=? AND payment='Pending'",
-        o.id,
-      ).changes
-    )
-      for (const [id, n] of JSON.parse(o.items))
-        run("UPDATE products SET stock=stock+? WHERE id=?", n, id);
-  });
+  else if (["EXPIRED", "TERMINATED"].includes(cf.order_status))
+    await release(o);
 }
 async function sweep() {
-  for (const o of all(
-    "SELECT * FROM orders WHERE payment='Pending' AND created<?",
-    Date.now() - 31 * 60000,
-  )) {
+  for await (const o of orders.find({
+    payment: "Pending",
+    created: { $lt: Date.now() - 31 * 60000 },
+  })) {
     try {
-      if (!get("SELECT ref FROM attempts WHERE ref=?", o.id)) release(o);
-      else if (online) await reconcile(o.id);
+      if (!o.started) await release(o);
+      else await reconcile(o._id);
     } catch {
-      console.warn("Pending verification:", o.id);
+      console.warn("Check payment", o._id);
     }
   }
-}
-if (require.main === module && !process.argv[2]) {
-  sweep();
-  setInterval(sweep, 60000).unref();
 }
 app.post(
   "/api/webhook",
@@ -204,7 +195,7 @@ app.post(
   },
 );
 app.use(express.json({ limit: "2mb" }));
-app.use((r, s, next) => {
+app.use(async (r, s, next) => {
   s.set({
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
@@ -222,51 +213,80 @@ app.use((r, s, next) => {
   r.token = digest(
     r.headers.cookie?.match(/(?:^|; *)sn=([a-f0-9]{48})/)?.[1] || "",
   );
-  r.user = get(
-    "SELECT id,email,name,admin FROM users JOIN sessions ON users.id=uid WHERE token=? AND expiry>?",
-    r.token,
-    Date.now(),
-  );
+
+  if (r.path.startsWith("/api/")) {
+    const login = await sessions.findOne({
+      _id: r.token,
+      expiry: { $gt: new Date() },
+    });
+    if (login) {
+      const u = await users.findOne(
+        { _id: login.uid },
+        { projection: { password: 0 } },
+      );
+      if (u)
+        r.user = {
+          id: u._id,
+          email: u.email,
+          name: u.name,
+          admin: u.admin,
+          cart: u.cart,
+          saved: u.saved,
+        };
+    }
+  }
   next();
 });
+const limits = new Map();
+setInterval(() => limits.clear(), 600000).unref();
 app.use("/api", (r, s, next) => {
   s.set("Cache-Control", "no-store");
   next();
 });
-app.get("/api/state", (r, s) => {
+app.get("/api/state", async (r, s) => {
   const u = r.user;
+  const list = await products
+    .find({}, { projection: { photo: 0 } })
+    .sort({ _id: 1 })
+    .toArray();
+  const history = u
+    ? await orders
+        .find(u.admin ? {} : { uid: u.id })
+        .sort({ created: -1 })
+        .toArray()
+    : [];
   s.json({
-    products: products(),
+    products: list.map((p) => [
+      p.name,
+      p.price / 100,
+      p.category,
+      p.stock,
+      p.variant,
+      p.description,
+      p.image,
+    ]),
     online,
-    user: u,
-    cart: u ? Object.fromEntries(cart(u.id).map((p) => [p.id, p.n])) : {},
-    saved: u
-      ? all("SELECT pid FROM saved WHERE uid=?", u.id).map((x) => x.pid)
-      : [],
-    orders: u
-      ? all(
-          "SELECT * FROM orders WHERE uid=? OR ?=1 ORDER BY created DESC",
-          u.id,
-          u.admin,
-        ).map((o) => ({
-          ...JSON.parse(o.address),
-          mine: o.uid === u.id,
-          id: o.id,
-          amount: o.amount / 100,
-          items: JSON.parse(o.items),
-          payment: o.payment,
-          status: o.status,
-          method: o.method,
-          created: o.created,
-        }))
-      : [],
+    user: u && { name: u.name, email: u.email, admin: u.admin },
+    cart: u?.cart || {},
+    saved: u?.saved || [],
+    orders: history.map((o) => ({
+      ...o.address,
+      id: o._id,
+      mine: o.uid === u.id,
+      amount: o.amount / 100,
+      items: o.items,
+      payment: o.payment,
+      status: o.status,
+      method: o.method,
+      created: o.created,
+    })),
   });
 });
-let limits = new Map();
-setInterval(() => {
-  limits.clear();
-  run("DELETE FROM sessions WHERE expiry<?", Date.now());
-}, 600000).unref();
+app.get("/api/image/:id", async (r, s) => {
+  let product = await products.findOne({ _id: Number(r.params.id) });
+  if (!product?.photo) fail("Photo unavailable", 404);
+  s.type(product.mime).send(Buffer.from(product.photo.buffer));
+});
 app.post("/api/auth/:mode", async (r, s) => {
   let key = r.ip;
   limits.set(key, (limits.get(key) || 0) + 1);
@@ -280,20 +300,25 @@ app.post("/api/auth/:mode", async (r, s) => {
     pass.length > 128
   )
     fail("Enter a valid email and 8–128 character password");
-  let u = get("SELECT * FROM users WHERE email=?", email),
-    salt = u?.password.split(":")[0] || random();
-  let keyBytes = await hashPassword(pass, salt, 64);
+  let u = await users.findOne({ email });
+  const salt = u?.password.split(":")[0] || random(),
+    keyBytes = await hashPassword(pass, salt, 64);
   if (r.params.mode === "register") {
-    if (
-      !run(
-        "INSERT OR IGNORE INTO users(email,name,password) VALUES(?,?,?)",
-        email,
-        str(r.body.fullname),
-        salt + ":" + keyBytes.toString("hex"),
-      ).changes
-    )
-      fail("This email is already registered", 409);
-    u = get("SELECT * FROM users WHERE email=?", email);
+    u = {
+      _id: random().slice(0, 24),
+      name: str(r.body.fullname),
+      email,
+      password: salt + ":" + keyBytes.toString("hex"),
+      admin: false,
+      cart: {},
+      saved: [],
+    };
+    try {
+      await users.insertOne(u);
+    } catch (e) {
+      if (e.code === 11000) fail("This email is already registered", 409);
+      throw e;
+    }
   } else if (
     !u ||
     !equal(keyBytes, Buffer.from(u.password.split(":")[1], "hex"))
@@ -301,13 +326,12 @@ app.post("/api/auth/:mode", async (r, s) => {
     fail("Invalid email or password", 401);
   const token = random(),
     age = 7 * 86400000;
-  run("DELETE FROM sessions WHERE token=?", r.token);
-  run(
-    "INSERT INTO sessions VALUES(?,?,?)",
-    digest(token),
-    u.id,
-    Date.now() + age,
-  );
+  await sessions.deleteOne({ _id: r.token });
+  await sessions.insertOne({
+    _id: digest(token),
+    uid: u._id,
+    expiry: new Date(Date.now() + age),
+  });
   s.cookie("sn", token, {
     httpOnly: true,
     secure: origin.startsWith("https") || NODE_ENV === "production",
@@ -315,82 +339,113 @@ app.post("/api/auth/:mode", async (r, s) => {
     maxAge: age,
   }).json({ ok: true });
 });
-app.post("/api/logout", (r, s) => {
-  run("DELETE FROM sessions WHERE token=?", r.token);
+app.post("/api/logout", async (r, s) => {
+  await sessions.deleteOne({ _id: r.token });
   s.clearCookie("sn").json({ ok: true });
 });
-app.post("/api/profile", (r, s) => {
-  run("UPDATE users SET name=? WHERE id=?", str(r.body.fullname), own(r));
+app.post("/api/profile", async (r, s) => {
+  await users.updateOne(
+    { _id: own(r) },
+    { $set: { name: str(r.body.fullname) } },
+  );
   s.json({ ok: true });
 });
-app.post("/api/cart", (r, s) => {
-  let uid = own(r),
-    { id, n } = r.body;
-  num(id, 0, 1e8);
-  if (n === 0) run("DELETE FROM cart WHERE pid=? AND uid=?", id, uid);
-  else {
-    const p = get("SELECT * FROM products WHERE id=?", id);
-    if (!p || p.stock < n) fail("Insufficient stock");
-    run("INSERT OR REPLACE INTO cart VALUES(?,?,?)", uid, id, num(n, 1, 99));
-  }
-  s.json({ ok: true });
-});
-app.post("/api/save", (r, s) => {
-  let uid = own(r),
-    id = num(r.body.id, 0, 1e8);
-  if (!get("SELECT id FROM products WHERE id=? AND stock>=0", id))
-    fail("Product unavailable");
-  if (!run("DELETE FROM saved WHERE pid=? AND uid=?", id, uid).changes)
-    run("INSERT INTO saved VALUES(?,?)", uid, id);
-  s.json({ ok: true });
-});
-app.post("/api/products", (r, s) => {
+for (const action of ["cart", "save"])
+  app.post("/api/" + action, async (r, s) => {
+    const uid = own(r),
+      id = num(r.body.id, 0, 1e8),
+      n = r.body.n;
+    await tx(async (session) => {
+      const p = await products.findOne(
+        { _id: id, stock: { $gte: 0 } },
+        { session },
+      );
+      if (!p) fail("Product unavailable");
+      let change;
+      if (action === "cart") {
+        num(n, 0, 99);
+        if (n > p.stock) fail("Insufficient stock");
+        change = n
+          ? { $set: { ["cart." + id]: n } }
+          : { $unset: { ["cart." + id]: 1 } };
+      } else
+        change = r.user.saved.includes(id)
+          ? { $pull: { saved: id } }
+          : { $addToSet: { saved: id } };
+      await users.updateOne({ _id: uid }, change, { session });
+    });
+    s.json({ ok: true });
+  });
+app.post("/api/products", async (r, s) => {
   admin(r);
   let { id, product, price, c, stock, sub, desc, image } = r.body;
   if (id != null) num(id, 0, 1e8);
-  if (r.body.remove === true) {
-    tx(() => {
+  await tx(async (session) => {
+    if (r.body.remove === true) {
       if (
-        all("SELECT items FROM orders WHERE payment='Pending'").some((o) =>
-          JSON.parse(o.items).some((x) => x[0] === id),
+        await orders.findOne(
+          { payment: "Pending", items: { $elemMatch: { 0: id } } },
+          { session },
         )
       )
         fail("Payment pending on this product");
-      run("UPDATE products SET stock=-1 WHERE id=?", id);
-      for (let t of ["cart", "saved"])
-        run("DELETE FROM " + t + " WHERE pid=?", id);
-    });
-  } else {
-    if (
-      image &&
-      !/^data:image\/(jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(image)
-    )
-      fail("Use PNG, JPEG or WebP");
-    let values = [
-      str(product),
-      num(+price, 1, 100000) * 100,
-      num(+c, 1, 4),
-      num(+stock, 0, 100000),
-      str(sub),
-      str(desc, 1200),
-    ];
+      await products.updateOne(
+        { _id: id },
+        { $set: { stock: -1 } },
+        { session },
+      );
+      await users.updateMany(
+        {},
+        { $unset: { ["cart." + id]: 1 }, $pull: { saved: id } },
+        { session },
+      );
+      return;
+    }
+    let data = {
+      name: str(product),
+      price: num(+price, 1, 100000) * 100,
+      category: num(+c, 1, 10),
+      stock: num(+stock, 0, 100000),
+      variant: str(sub),
+      description: str(desc, 1200),
+    };
+    let key =
+      id ??
+      (
+        await meta.findOneAndUpdate(
+          { _id: "products" },
+          { $inc: { next: 1 } },
+          { session },
+        )
+      ).next;
+    if (image) {
+      const match =
+        typeof image === "string" &&
+        image.match(
+          /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/,
+        );
+      if (!match) fail("Use PNG, JPEG or WebP");
+      data.photo = Buffer.from(match[2], "base64");
+      if (data.photo.length > 1000000) fail("Image too large");
+      data.mime = match[1];
+      data.image = "/api/image/" + key + "?v=" + Date.now();
+    }
     if (id == null)
-      run(
-        "INSERT INTO products(name,price,category,stock,variant,description,image) VALUES(?,?,?,?,?,?,?)",
-        ...values,
-        image || "",
-      );
-    else
-      run(
-        "UPDATE products SET name=?,price=?,category=?,stock=?,variant=?,description=?,image=coalesce(?,image) WHERE id=? AND stock>=0",
-        ...values,
-        image || null,
-        id,
-      );
-  }
+      await products.insertOne({ _id: key, image: "", ...data }, { session });
+    else if (
+      !(
+        await products.updateOne(
+          { _id: key, stock: { $gte: 0 } },
+          { $set: data },
+          { session },
+        )
+      ).matchedCount
+    )
+      fail("Product unavailable");
+  });
   s.json({ ok: true });
 });
-app.post("/api/orders", (r, s) => {
+app.post("/api/orders", async (r, s) => {
   let uid = own(r),
     address = {},
     method = r.body.method;
@@ -402,8 +457,14 @@ app.post("/api/orders", (r, s) => {
     fail("Payment method unavailable");
   let id = "SN" + random().slice(0, 16),
     cod = method === "Cash on delivery";
-  tx(() => {
-    let rows = cart(uid);
+
+  await tx(async (session) => {
+    const u = await users.findOne({ _id: uid }, { session });
+    let rows = await products
+      .find({ _id: { $in: Object.keys(u.cart).map(Number) } }, { session })
+      .sort({ _id: 1 })
+      .toArray();
+    rows = rows.map((p) => ({ ...p, id: p._id, n: u.cart[p._id] }));
     if (!rows.length) fail("Bag is empty");
     let items = rows.map((p) => [p.id, p.n, p.name, p.price / 100]);
     let amount = rows.reduce((v, p) => v + p.n * p.price, 0);
@@ -413,52 +474,59 @@ app.post("/api/orders", (r, s) => {
       JSON.stringify(items) !== JSON.stringify(r.body.items)
     )
       fail("Your bag changed. Review it before ordering.", 409);
-    for (let p of rows)
+
+    for (const p of rows)
       if (
-        !run(
-          "UPDATE products SET stock=stock-? WHERE id=? AND stock>=?",
-          p.n,
-          p.id,
-          p.n,
-        ).changes
+        !(
+          await products.updateOne(
+            { _id: p.id, stock: { $gte: p.n } },
+            { $inc: { stock: -p.n } },
+            { session },
+          )
+        ).modifiedCount
       )
         fail("Insufficient stock", 409);
-    run(
-      "INSERT INTO orders VALUES(?,?,?,?,?,?,?,?,?)",
-      id,
-      uid,
-      JSON.stringify(items),
-      JSON.stringify(address),
-      amount,
-      method,
-      cod ? "Due" : "Pending",
-      cod ? "Confirmed" : "Awaiting payment",
-      Date.now(),
+    await orders.insertOne(
+      {
+        _id: id,
+        uid,
+        items,
+        address,
+        amount,
+        method,
+        payment: cod ? "Due" : "Pending",
+        status: cod ? "Confirmed" : "Awaiting payment",
+        created: Date.now(),
+        started: false,
+      },
+      { session },
     );
-    run("DELETE FROM cart WHERE uid=?", uid);
+    await users.updateOne({ _id: uid }, { $set: { cart: {} } }, { session });
   });
   s.json({ id });
 });
 app.post("/api/orders/:id/pay", async (r, s) => {
-  let o = orderFor(r);
+  let o = await orderFor(r);
   if (!online || o.payment !== "Pending") fail("Payment unavailable");
-  let a = get("SELECT * FROM attempts WHERE ref=?", o.id);
+  let a = o;
   if (a?.session) {
     await reconcile(o.id);
     return s.json({
-      session: find(o.id).payment === "Pending" ? a.session : null,
+      session: (await orderFor(r)).payment === "Pending" ? a.session : null,
     });
   }
   if (Date.now() - o.created > 29 * 60000)
     fail("Checkout timed out. Wait for stock release.");
-  run(
-    "INSERT OR IGNORE INTO attempts VALUES(?,?,?,?)",
-    o.id,
-    o.id,
-    null,
-    Date.now() + 30 * 60000,
-  );
-  let addr = JSON.parse(o.address);
+  if (
+    !(
+      await orders.updateOne(
+        { _id: o.id, payment: "Pending" },
+        { $set: { started: true } },
+      )
+    ).matchedCount
+  )
+    fail("Order expired");
+  let addr = o.address;
   const cf = await cashfree("", {
     order_id: o.id,
     order_amount: o.amount / 100,
@@ -475,26 +543,36 @@ app.post("/api/orders/:id/pay", async (r, s) => {
     },
   }).catch(async () => cashfree("/" + o.id));
   if (!cf?.payment_session_id) fail("No payment session", 502);
-  run("UPDATE attempts SET session=? WHERE ref=?", cf.payment_session_id, o.id);
+  await orders.updateOne(
+    { _id: o.id },
+    { $set: { session: cf.payment_session_id } },
+  );
   s.json({ session: cf.payment_session_id });
 });
 app.post("/api/orders/:id/check", async (r, s) => {
-  let o = orderFor(r);
+  let o = await orderFor(r);
   if (online && o.payment === "Pending") await reconcile(o.id);
   s.json({ ok: true });
 });
-app.post("/api/orders/:id/advance", (r, s) => {
+
+app.post("/api/orders/:id/advance", async (r, s) => {
   admin(r);
-  let o = find(r.params.id),
-    k = states.indexOf(o?.status);
-  if (k < 0 || k >= 3 || r.body.status !== o.status)
+  const k = states.indexOf(r.body.status);
+  if (k < 0 || k >= 3) fail("Invalid status");
+  if (
+    !(
+      await orders.updateOne(
+        { _id: r.params.id, status: states[k] },
+        {
+          $set: {
+            status: states[k + 1],
+            ...(k === 2 ? { payment: "Paid" } : {}),
+          },
+        },
+      )
+    ).modifiedCount
+  )
     fail("Cannot advance order", 409);
-  run(
-    "UPDATE orders SET status=?,payment=CASE WHEN ?='Delivered' THEN 'Paid' ELSE payment END WHERE id=?",
-    states[k + 1],
-    states[k + 1],
-    o.id,
-  );
   s.json({ ok: true });
 });
 app.use(express.static(path.join(__dirname, "public")));
@@ -506,13 +584,41 @@ app.use((e, r, s, next) => {
       : "Request failed. Check your data and try again.",
   });
 });
-if (require.main === module) {
+
+async function start() {
+  await init();
   if (process.argv[2] === "admin") {
-    let email = process.argv[3]?.toLowerCase();
-    if (!email || !run("UPDATE users SET admin=1 WHERE email=?", email).changes)
-      throw Error("Register the account first");
+    const email = process.argv[3]?.toLowerCase();
+    if (
+      !email ||
+      !(await users.updateOne({ email }, { $set: { admin: true } }))
+        .matchedCount
+    )
+      throw Error("Register account first");
     console.log("Admin access granted");
-  } else
-    app.listen(PORT, () => console.log("ShopNest http://localhost:" + PORT));
+    return client.close();
+  }
+  if (process.argv[2] === "seed") {
+    console.log("Catalog ready:", await products.countDocuments());
+    return client.close();
+  }
+  const cleanup = () =>
+    sweep().catch(() => console.warn("Payment check delayed"));
+  cleanup();
+  setInterval(cleanup, 60000).unref();
+  app.listen(PORT, () => console.log("ShopNest http://localhost:" + PORT));
 }
-module.exports = { app, db, reconcile, sweep };
+if (require.main === module)
+  start().catch(async (e) => {
+    console.error(
+      "Startup failed:",
+      e.name,
+      e.code || "",
+      e.message.includes("Register account")
+        ? "Register account first"
+        : "Check MongoDB connection and replica set",
+    );
+    await client.close();
+    process.exitCode = 1;
+  });
+module.exports = { app, init, db, client, sweep };

@@ -21,7 +21,19 @@ const icon = (n, f = false) =>
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;"),
   main = document.querySelector("main");
-let cats = ["All", "Backpacks", "Slings", "Totes", "Duffels"],
+let cats = [
+    "All",
+    "Handbags",
+    "Shopping",
+    "Trolleys",
+    "Backpacks",
+    "Travel",
+    "Hiking",
+    "Slings",
+    "Laptop",
+    "Gym",
+    "School",
+  ],
   products = [],
   online = false,
   isAdmin = false,
@@ -34,7 +46,6 @@ let cats = ["All", "Backpacks", "Slings", "Totes", "Duffels"],
   query = "",
   sort = "",
   after = "profile",
-  pending = null,
   timer;
 const go = (s) =>
     location.hash.slice(1) == s ? render() : (location.hash = s),
@@ -45,18 +56,17 @@ const go = (s) =>
   btn = (t, l) => '<a class=btn href="#' + l + '">' + t + "</a>",
   empty = (t) =>
     "<div class=no><p>" + t + "</p>" + btn("Explore shop", "shop") + "</div>",
-  photo = (i) =>
-    '<div class=photo role=img aria-label="' +
-    esc(products[i][0]) +
-    '" style="' +
-    (products[i][6]
-      ? "background-image:url(" + products[i][6] + ");background-size:cover;"
-      : "") +
-    "background-position:" +
-    ((products[i][2] - 1) % 2) * 100 +
-    "% " +
-    (products[i][2] > 2 ? 100 : 0) +
-    '%">';
+  photo = (i) => {
+    const [name, , category, , , , image] = products[i];
+    const url = image || "/bags/" + (category - 1) * 5 + ".webp";
+    return (
+      '<div class=photo role=img aria-label="' +
+      esc(name) +
+      '" style="background-image:url(' +
+      esc(url) +
+      ');background-size:cover;background-position:center">'
+    );
+  };
 function note(s) {
   toast.textContent = s;
   clearTimeout(timer);
@@ -148,9 +158,15 @@ function grid(list) {
     : '<p>No matches. <button class=link onclick="clearFilters()">Clear filters</button></p>';
 }
 function clearFilters() {
+  shown = 12;
   cat = 0;
   query = sort = "";
   render(false);
+}
+let shown = 12;
+function more() {
+  shown += 12;
+  document.getElementById("results").innerHTML = results();
 }
 function results() {
   let list = products
@@ -159,21 +175,34 @@ function results() {
       (i) =>
         products[i][3] >= 0 &&
         (!cat || products[i][2] == cat) &&
-        products[i]
+        [cats[products[i][2]], ...products[i].slice(0, 6)]
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase().trim()),
     );
   if (sort)
     list.sort((a, b) => (products[a][1] - products[b][1]) * Number(sort));
-  return grid(list);
+  if (!sort && !cat) list.sort((a, b) => (a % 5) - (b % 5) || a - b);
+  const count = list.length;
+  const visible = list.slice(0, shown);
+  return (
+    '<p class="muted countline">' +
+    visible.length +
+    " of " +
+    count +
+    " bags</p>" +
+    grid(visible) +
+    (count > shown
+      ? `<div class="more"><button class="chip" onclick="more()">Show more bags ↓</button></div>`
+      : "")
+  );
 }
 function catalog(home) {
   return (
     (home
       ? `<section class=hero><div><div class=tag>New collection</div><h1>Built for<br>every journey.</h1><p>Everyday bags for work, travel and beyond.</p>${btn("Shop now " + icon("arrow"), "shop")}</div></section>`
       : "") +
-    `<div class="line heading"><h2>${home ? "Shop by style" : "All bags"}</h2><div class="row filters">${cats.map((x, i) => `<button class="chip ${cat == i ? "active" : ""}" onclick="cat=${i};render(false)">${x}</button>`).join("")}</div></div>${home ? "" : `<div class="row tabs"><input id=searchbox class=grow type=search placeholder="Search bags, colours…" aria-label="Search bags" value="${esc(query)}" oninput="query=this.value;document.getElementById('results').innerHTML=results()"><select aria-label="Sort products" onchange="sort=this.value;render(false)"><option value="">Featured</option><option value=1 ${sort == 1 ? "selected" : ""}>Price ↑</option><option value=-1 ${sort == -1 ? "selected" : ""}>Price ↓</option></select></div>`}<div id=results>${results()}</div>`
+    `<div class="line heading"><h2>${home ? "Shop by style" : "All bags"}</h2><div class="row filters">${cats.map((x, i) => `<button class="chip ${cat == i ? "active" : ""}" onclick="shown=12;cat=${i};render(false)">${x}</button>`).join("")}</div></div>${home ? "" : `<div class="row tabs"><input id=searchbox class=grow type=search placeholder="Search bags, colours…" aria-label="Search bags" value="${esc(query)}" oninput="shown=12;query=this.value;document.getElementById('results').innerHTML=results()"><select aria-label="Sort products" onchange="sort=this.value;render(false)"><option value="">Featured</option><option value=1 ${sort == 1 ? "selected" : ""}>Price ↑</option><option value=-1 ${sort == -1 ? "selected" : ""}>Price ↓</option></select></div>`}<div id=results>${results()}</div>`
   );
 }
 const field = (l, n, v = "", type = "text", extra = "") =>
@@ -385,12 +414,11 @@ function render(top = true) {
     i = Number(id);
   if (top) window.scrollTo(0, 0);
   if (["checkout", "orders", "profile", "order"].includes(p) && !user) {
-    after = p;
+    after = p === "order" ? "orders" : p;
     p = "login";
   }
-  if (["checkout", "pay", "failed", "waiting"].includes(p) && !qty())
-    p = "cart";
-  if (["pay", "failed", "waiting"].includes(p) && !pending) p = "checkout";
+  if (p === "checkout" && !qty()) p = "cart";
+
   document.querySelector("header").innerHTML =
     `<a class=logo href="#home">${icon("logo")}ShopNest</a><nav>${[["home", "Home"], ["shop", "Shop"], ["orders", "My orders"], ...(isAdmin ? [["admin", "Admin"]] : [])].map(([k, v]) => `<a class="${p == k ? "on" : ""}" href="#${k}">${v}</a>`).join("")}</nav><div class=actions><a aria-label="Search" href="#search">${icon("search")}</a><button aria-label="Toggle theme" onclick="document.body.classList.toggle('dark')">${icon("moon")}</button><a aria-label="Saved" href="#saved">${icon("heart", saved.length)}</a><a aria-label="Profile" href="#profile">${icon("user")}</a><a aria-label="Shopping bag" href="#cart">${icon("bag")}<span class=count>${qty()}</span></a></div>`;
   let out = "";
@@ -418,6 +446,11 @@ function render(top = true) {
     out = isAdmin ? adminPage(p, i) : empty("Admin access required");
   else out = empty("This page is unavailable.");
   main.innerHTML = out;
+  if (cat && document.querySelector(".filters .active")) {
+    const el = document.querySelector(".filters .active");
+    el.parentElement.scrollLeft =
+      el.offsetLeft - el.parentElement.offsetLeft - 40;
+  }
   if (p == "search" && top) document.querySelector("#searchbox").focus();
 }
 async function load() {
@@ -427,7 +460,7 @@ async function load() {
     if (
       location.hash.startsWith("#order/") &&
       orders.some((o) => o.id === id && o.payment === "Pending") &&
-      !isAdmin &&
+      orders.some((o) => o.id === id && o.mine) &&
       !working
     ) {
       await api("orders/" + id + "/check", {}).catch(() =>
@@ -442,6 +475,7 @@ async function load() {
   }
 }
 onhashchange = () => {
+  shown = 12;
   cat = 0;
   query = sort = "";
   load();

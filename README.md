@@ -1,17 +1,35 @@
-# ShopNest
+# ShopNest — MongoDB edition
 
-A single-store OJT project built with HTML, CSS, vanilla JavaScript, Express 5 and SQLite. Four starter products are inserted on first launch. Store data lives in the server database and survives restarts.
+A college OJT storefront built with HTML, CSS, vanilla JavaScript, Express 5 and the native MongoDB driver. Includes 50 sample bags with distinct local WebP images. The ten categories are Handbags, Shopping, Trolleys, Backpacks, Travel, Hiking, Slings, Laptop, Gym and School.
 
-## Run locally on Windows, macOS or Linux
+## Local setup
 
-Install Node.js 24 LTS with npm. Open a terminal in the folder containing package.json.
+Install Node.js 24 LTS and MongoDB Community Server 7 or 8. Compass alone is a database viewer. Open two terminals in the folder containing package.json.
+
+**Terminal 1**
 
 ```sh
 npm ci
+npm run db
+```
+
+Wait for “Local MongoDB ready” and leave this window running. On Windows the helper checks the default MongoDB installation folder. For a custom location, set the PowerShell environment variable `$env:MONGOD_PATH='D:\MongoDB\bin\mongod.exe'` before starting it. The helper runs a separate localhost-only replica set rs0 on port 27018 for transactional checkout, without modifying the standard service on 27017. Data stays under data/local-rs. Keep this development database on a trusted machine.
+
+**Terminal 2**
+
+```sh
 npm start
 ```
 
-Open http://localhost:3000. No database installation or API keys are required for cash on delivery. Register through the profile icon with an email and a password of at least eight characters. Use fictional delivery details during demonstrations. The server saves actual orders in this store, but no courier or email service is connected.
+Open http://localhost:3000 and use the profile icon to register. You can inspect the database in Compass using `mongodb://127.0.0.1:27018/shopnest?replicaSet=rs0`. Use fictional addresses for testing. Cash on delivery works without provider credentials. No courier or email service is connected. Stop the web server before stopping the database with Ctrl+C.
+
+## Switch to MongoDB Atlas later
+
+1. Create an Atlas cluster and a dedicated database user with read/write access to shopnest. Allow your computer or app host IP on the Atlas access list.
+2. Copy .env.example to .env in the project folder. In PowerShell use `Copy-Item .env.example .env` if .env does not already exist.
+3. Set MONGODB_URI to your Atlas driver connection string with the username and encoded password. Keep MONGODB_DB=shopnest. Never commit or share .env.
+4. Stop the local web server. Run `npm run seed` and then `npm start`. The app seeds on startup too. Each sample uses insert-only upserts so existing product changes and stock survive. Atlas does not need the local database helper.
+5. Each database starts independently. To keep existing MongoDB users and orders, use MongoDB Database Tools to migrate the full shopnest database to an empty Atlas database before seeding. The old SQLite data is not imported. Product photos for the sample catalog ship in public/bags and must remain with the server. Uploaded photos are stored in MongoDB.
 
 ## Admin access
 
@@ -36,15 +54,16 @@ Order creation reserves stock and clears the bag. Unstarted payment reservations
 
 ## Tests and storage
 
-Run `npm test`. Tests use a temporary database and mocked provider responses. They never call the payment gateway. Prices are stored in integer paise. Products use whole rupees. Shipping is ₹49 below ₹499, otherwise free.
+Start the local database in terminal 1. Run `npm test` in terminal 2. Tests use a random temporary database on the local replica set and mock Cashfree. They check access controls, checkout, webhook signatures, reservation release, inventory, all 50 images, repeat seeding and concurrent orders. TEST_MONGODB_URI can point to an isolated test replica set. Keep it separate from production.
 
-Use one server instance with a persistent writable DATA_DIR. For Render use a persistent disk mounted at /var/data and set DATA_DIR=/var/data. An ephemeral filesystem loses data on redeploy. Back up the SQLite database including its WAL using a SQLite-aware backup. The database contains customer details, salted password hashes and order history. Never commit it.
+The users collection includes the cart and wishlist. Products, orders and sessions have separate collections. A meta counter generates new product IDs. Prices use integer paise, product entry uses whole rupees. Shipping costs ₹49 below ₹499. Database sessions expire after seven days.
 
-The project is intended for coursework. Before public sales, review HTTPS, proxy-aware rate limits, account recovery, backups, privacy, payment reconciliation, refunds and fulfillment. Product images are limited to 1 MB each and stored in SQLite for a small catalog. There is no live payment mode.
+The project is intended for coursework. Before public sales, review HTTPS, proxy-aware rate limits, account recovery, backups, privacy, payment reconciliation, refunds and fulfillment. Product images are limited to 1 MB each and stored in MongoDB for a small catalog. There is no live payment mode.
 
 ## Files
 
+- local.js — local MongoDB process helper
 - server.js — Express routes, sessions, inventory transactions, payment verification and admin command
 - public/ — responsive storefront and admin screens, theme toggle and local imagery
-- catalog.json — initial products
+- catalog.json — 50 initial products
 - test.js — integration tests

@@ -1,6 +1,5 @@
 :root {
   --HERO: url(hero.webp);
-  --GRID: url(grid.webp);
 }
 * {
   box-sizing: border-box;
@@ -211,7 +210,6 @@ h2 {
   gap: 22px;
 }
 .photo {
-  background-image: var(--GRID);
   background-size: 200% 200%;
   aspect-ratio: 1;
   border-radius: 16px;
@@ -546,4 +544,25 @@ article {
 .stack,
 .split > * {
   min-width: 0;
+}
+.countline {
+  margin: 0 0 16px;
+}
+.more {
+  text-align: center;
+  margin: 32px 0;
+}
+.filters {
+  max-width: 100%;
+}
+.filters .chip {
+  padding: 8px 13px;
+}
+@media (max-width: 1100px) {
+  .filters {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 6px;
+  }
 }
